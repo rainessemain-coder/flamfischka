@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import time
 from typing import Optional, Sequence
 
@@ -181,6 +182,9 @@ def make_input(kind: str = "auto", screen: Sequence[int] = (1920, 1080)) -> Inpu
         return UinputInput(screen)
     if kind == "xdotool":
         return XdotoolInput()
+    if kind == "sendinput" or sys.platform == "win32":
+        from .win import WindowsInput
+        return WindowsInput()
     try:
         return UinputInput(screen)
     except Exception:

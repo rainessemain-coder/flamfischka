@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import select
+import sys
 import threading
 from typing import Callable
 
@@ -18,6 +19,12 @@ class HotkeyListener:
         self._thread: threading.Thread | None = None
 
     def start(self) -> bool:
+        if sys.platform == "win32":
+            from .win import WindowsHotkeys
+            self._win = WindowsHotkeys(self.bindings)
+            ok = self._win.start()
+            log.info("горячие клавиши: %s", ", ".join(self.bindings))
+            return ok
         try:
             import evdev
         except ImportError:
@@ -65,3 +72,5 @@ class HotkeyListener:
 
     def stop(self):
         self._stop.set()
+        if getattr(self, "_win", None):
+            self._win.stop()

@@ -1,6 +1,7 @@
-# flamfisch — авторыбалка Fisch для Linux (Sober)
+# flamfisch — авторыбалка Fisch для Windows 10/11 и Linux (Sober)
 
-Внешний макрос для Fisch (Roblox), запущенного в [Sober](https://sober.vinegarhq.org/).
+Внешний макрос для Fisch (Roblox): на Windows работает с обычным клиентом Roblox,
+на Linux — с [Sober](https://sober.vinegarhq.org/).
 Работает только по экрану, как ExoPanda: делает скриншоты, распознаёт интерфейс и нажимает
 мышь и клавиши через виртуальное устройство. В игру ничего не встраивается.
 
@@ -18,7 +19,22 @@
 | Discord webhook | сводка каждые N минут, сообщения об ошибках |
 | Панель | вкладки Dashboard / Automation / Settings / Log, горячие клавиши F6/F7/F8 |
 
-## Установка
+## Windows 10/11 (быстрый старт)
+1. Скачайте архив **flamfisch-windows**: GitHub → вкладка **Actions** → последний запуск
+   `build-windows` → блок **Artifacts**. Распакуйте его в любую папку.
+2. Запустите Roblox → Fisch. Подойдёт любое разрешение монитора и любой масштаб Windows:
+   макрос работает в физических пикселях, а зоны вы выделяете сами на своём экране.
+3. `check.bat` — проверка, `calibrate.bat` — выделить зоны, `start.bat` — панель.
+4. Встаньте лицом к воде, нажмите **F6** (старт/стоп). **F7** — пауза, **F8** — выход.
+
+Если Windows SmartScreen ругается на неизвестную программу: «Подробнее → Выполнить в любом случае».
+Запуск из исходников: установите Python 3.12 с python.org, затем
+`pip install -r requirements.txt` и `python -m flamfisch`.
+
+Совет: играйте в оконном режиме без рамки или на весь экран. После калибровки не меняйте
+размер окна Roblox и его положение — зоны привязаны к координатам экрана.
+
+## Linux: установка
 ```bash
 git clone <repo> && cd flamfischka
 python3 -m venv .venv && . .venv/bin/activate
@@ -45,7 +61,7 @@ sudo usermod -aG input $USER    # затем перелогиньтесь
 python -m flamfisch check       # проверка окружения
 ```
 
-## Настройка
+## Настройка (обе ОС)
 ```bash
 cp config.example.yaml config.yaml
 python -m flamfisch calibrate             # все зоны по очереди

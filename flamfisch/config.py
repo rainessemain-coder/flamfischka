@@ -15,9 +15,9 @@ except ImportError:  # pragma: no cover
 DEFAULTS: dict[str, Any] = {
     "backend": {
         "capture": "auto",      # auto | mss | grim
-        "input": "auto",        # auto | uinput | xdotool
+        "input": "auto",        # auto | sendinput (Windows) | uinput | xdotool
         "screen": [1920, 1080],  # логический размер рабочего стола (для uinput)
-        "window_name": "Sober",  # для активации окна через xdotool (X11)
+        "window_name": None,     # окно игры: по умолчанию "Roblox" (Windows) / "Sober" (Linux)
         "start_delay": 3.0,      # секунды до старта, чтобы переключиться в игру
     },
     "hotkeys": {"start_stop": "F6", "pause": "F7", "quit": "F8"},

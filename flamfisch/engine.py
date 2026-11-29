@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 import time
 from typing import Optional
@@ -9,7 +10,7 @@ from typing import Optional
 from .capture import make_capture
 from .config import Config
 from .fishing import CycleResult, Fisher
-from .inputs import XdotoolInput, make_input
+from .inputs import make_input
 from .notify import Notifier
 from .runtime import Ctx, Stopped
 from .scheduler import AquariumManager, PersistentState, TotemManager
@@ -83,8 +84,9 @@ class Engine:
         try:
             delay = float(self.cfg.get("backend.start_delay", 3))
             ctx.status(f"Старт через {delay:.0f} c — переключитесь в игру")
-            if isinstance(ctx.inp, XdotoolInput):
-                ctx.inp.activate_window(self.cfg.get("backend.window_name", "Sober"))
+            if hasattr(ctx.inp, "activate_window"):
+                default = "Roblox" if sys.platform == "win32" else "Sober"
+                ctx.inp.activate_window(self.cfg.get("backend.window_name") or default)
             ctx.sleep(delay)
             self.fisher.equip_rod()
             while True:

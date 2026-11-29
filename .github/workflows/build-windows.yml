@@ -1,0 +1,31 @@
+name: build-windows
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements.txt pyinstaller pytest
+      - name: Tests
+        run: python -m pytest -q
+      - name: Build exe
+        run: pyinstaller --noconfirm --name flamfisch --collect-all cv2 run_flamfisch.py
+      - name: Package
+        shell: pwsh
+        run: |
+          Copy-Item config.example.yaml, README.md dist/flamfisch/
+          Copy-Item -Recurse templates dist/flamfisch/templates
+          Copy-Item windows/*.bat dist/flamfisch/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flamfisch-windows
+          path: dist/flamfisch

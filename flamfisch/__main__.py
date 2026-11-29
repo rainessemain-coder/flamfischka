@@ -12,6 +12,22 @@ from .config import Config
 
 
 def cmd_check(cfg: Config) -> None:
+    if sys.platform == "win32":
+        from .win import screen_info
+        info = screen_info()
+        print(f"Windows. Основной монитор: {info['primary'][0]}x{info['primary'][1]} (физ. пиксели), "
+              f"весь рабочий стол: {info['virtual']}")
+        try:
+            from .inputs import make_input
+            print(f"  ввод: {make_input('auto').name}")
+        except Exception as exc:
+            print(f"  ввод: ОШИБКА {exc}")
+    else:
+        _check_linux()
+    _check_common(cfg)
+
+
+def _check_linux() -> None:
     from .capture import session_type
     print(f"Сессия: {session_type()}  рабочий стол: {os.environ.get('XDG_CURRENT_DESKTOP', '?')}")
     for tool in ("grim", "xdotool", "flatpak"):
@@ -23,6 +39,9 @@ def cmd_check(cfg: Config) -> None:
         print(f"  evdev: ок, читаемых устройств ввода: {len(kbd)}")
     except ImportError:
         print("  evdev: не установлен")
+
+
+def _check_common(cfg: Config) -> None:
     try:
         from .capture import make_capture
         cap = make_capture(cfg.get("backend.capture"))
@@ -51,6 +70,13 @@ def main(argv=None) -> None:
     dbg.add_argument("--seconds", type=float, default=15)
     sub.add_parser("check", help="проверить окружение")
     args = ap.parse_args(argv)
+
+    from .win import set_dpi_aware
+    set_dpi_aware()  # до любого захвата экрана: физические пиксели при любом масштабе Windows
+    if getattr(sys, "frozen", False):  # собранный .exe: работать из его папки
+        os.chdir(os.path.dirname(sys.executable))
+    if not os.path.exists(args.config) and os.path.exists("config.example.yaml"):
+        shutil.copy("config.example.yaml", args.config)
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")

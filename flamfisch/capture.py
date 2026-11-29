@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import shutil
 import subprocess
 from typing import Optional, Sequence
@@ -27,13 +28,15 @@ class MssCapture(Capture):
     def __init__(self) -> None:
         import mss  # noqa: WPS433
         self._mss = mss.mss()
+        # координаты в конфиге — от левого верхнего угла всего рабочего стола (все мониторы)
+        self.origin = (self._mss.monitors[0]["left"], self._mss.monitors[0]["top"])
 
     def grab(self, region=None):
         if region is None:
             mon = self._mss.monitors[0]
         else:
             x, y, w, h = (int(v) for v in region)
-            mon = {"left": x, "top": y, "width": w, "height": h}
+            mon = {"left": self.origin[0] + x, "top": self.origin[1] + y, "width": w, "height": h}
         shot = self._mss.grab(mon)
         return np.ascontiguousarray(np.asarray(shot)[:, :, :3])
 
@@ -82,6 +85,8 @@ def make_capture(kind: str = "auto") -> Capture:
     if kind == "grim":
         return GrimCapture()
     # auto
+    if sys.platform == "win32":
+        return MssCapture()
     if session_type() == "wayland" and shutil.which("grim"):
         desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
         if not any(d in desktop for d in ("gnome", "kde")):

@@ -1,10 +1,11 @@
 # Пример конфига. Скопируйте в config.yaml:  cp config.example.yaml config.yaml
 # Зоны и цвета (null) заполняются автоматически командой:  python -m flamfisch calibrate
-# Координаты — пиксели экрана. Масштаб экрана должен быть 100% (как и у ExoPanda).
+# Координаты — физические пиксели всего рабочего стола. На Windows подходит любой масштаб;
+# на Linux дробное масштабирование лучше выключить.
 
 backend:
   capture: auto        # auto | mss (X11/XWayland) | grim (Hyprland/Sway)
-  input: auto          # auto | uinput (X11+Wayland) | xdotool (X11)
+  input: auto          # auto | sendinput (Windows) | uinput (X11+Wayland) | xdotool (X11)
   screen: [1920, 1080]
   start_delay: 3
 
