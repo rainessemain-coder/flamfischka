@@ -9,7 +9,7 @@ backend:
   screen: [1920, 1080]
   start_delay: 3
 
-hotkeys: {start_stop: F6, pause: F7, quit: F8}
+hotkeys: {start_stop: F6, pause: F7, quit: F8, snapshot: F9}
 
 fishing:
   auto_cast: true
@@ -23,14 +23,14 @@ fishing:
     power_color: null
     release_at: 0.95
   shake:
-    mode: click          # click — искать кнопку Shake; key — жать клавишу (key: enter)
+    mode: auto           # auto | navigation ("\" + Enter, без калибровки) | click (по шаблону) | key
     region: null         # calibrate shake
     template: templates/shake.png
     threshold: 0.72
   reel:
     region: null         # calibrate reel
-    bar_color: null
-    fish_color: null
+    detect: auto         # auto — любой цвет удочки; color — по списку цветов (calibrate rodcolor)
+    track_bgr: null      # цвет пустой дорожки (задаётся при calibrate reel)
     hold: {type: mouse, button: left, point: null}
     gain: 4.0
     ff: 1.0

@@ -20,7 +20,7 @@ DEFAULTS: dict[str, Any] = {
         "window_name": None,     # окно игры: по умолчанию "Roblox" (Windows) / "Sober" (Linux)
         "start_delay": 3.0,      # секунды до старта, чтобы переключиться в игру
     },
-    "hotkeys": {"start_stop": "F6", "pause": "F7", "quit": "F8"},
+    "hotkeys": {"start_stop": "F6", "pause": "F7", "quit": "F8", "snapshot": "F9"},
     "fishing": {
         "auto_cast": True,
         "perfect_cast": True,
@@ -41,27 +41,37 @@ DEFAULTS: dict[str, Any] = {
             "settle": 0.6,
         },
         "shake": {
-            "mode": "click",          # click (кнопка на экране) | key (жать клавишу)
+            "mode": "auto",           # auto | click (кнопка на экране) | navigation ("\\" + Enter) | key
             "region": None,
             "template": "templates/shake.png",
             "threshold": 0.72,
             "color": None,            # альтернатива шаблону: цвет кнопки
             "min_pixels": 150,
             "key": "enter",
+            "nav_key": "backslash",
             "interval": 0.12,
             "timeout": 30.0,
         },
         "reel": {
             "region": None,           # [x, y, w, h] полоса мини-игры
-            "fish_color": None,
-            "bar_color": None,
+            "detect": "auto",         # auto — любой цвет удочки; color — по цветам ниже
+            "bar_color": None,        # цвет ползунка или СПИСОК цветов (несколько удочек)
+            "fish_color": None,       # цвет рыбы или список
+            "track_bgr": None,        # цвет пустой дорожки [b, g, r] (помогает при широком ползунке)
+            "auto_threshold": 40,     # насколько пиксель должен отличаться от фона
+            "auto_min_col_frac": 0.6,
+            "auto_min_bar_frac": 0.08,
+            "auto_max_bar_frac": 0.85,
+            "marker_template": None,  # неподвижная часть интерфейса мини-игры (надёжное «мини-игра есть»)
+            "marker_region": None,
+            "marker_threshold": 0.8,
             "hold": {"type": "mouse", "button": "left", "point": None, "key": None},
             "gain": 4.0,              # резкость догона рыбы (больше = агрессивнее)
             "ff": 1.0,                # учёт скорости рыбы
             "smoothing": 0.5,
             "deadzone": 0.005,
             "min_bar_col_frac": 0.35,
-            "fish_min_pixels": 12,
+            "fish_min_pixels": 8,
             "end_grace": 1.2,         # сек без полосы = мини-игра закончилась
             "timeout": 90.0,
             "fps": 60,

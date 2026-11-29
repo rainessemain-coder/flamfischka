@@ -61,6 +61,14 @@ class Engine:
         else:
             self.ctx.pause_event.set()
 
+    def snapshot(self):
+        """F9: снимок экрана с разметкой того, что видит макрос."""
+        from .diagnostics import snapshot
+        try:
+            return snapshot(self.cfg, self.ctx.cap)
+        except Exception:
+            log.exception("не удалось сделать снимок")
+
     def close(self) -> None:
         self.stop()
         self.ctx.inp.close()

@@ -122,12 +122,28 @@ class Fisher:
             ctx.inp.mouse_up("left")
         ctx.sleep(float(c.get("settle", 0.6)))
 
+    def detect_reel(self, img) -> tuple[Optional[tuple[int, int]], Optional[float], bool]:
+        """(ползунок, x рыбы, похоже_на_мини-игру) — по цвету или автоматически (любой цвет удочки)."""
+        r = self.f["reel"]
+        if r.get("detect", "auto") == "color" and r.get("bar_color"):
+            bar = vision.find_bar_span_multi(img, r["bar_color"], r["min_bar_col_frac"])
+            fish = vision.find_fish_x_multi(img, r.get("fish_color"), int(r["fish_min_pixels"])) \
+                if r.get("fish_color") else None
+            return bar, fish, bar is not None
+        return vision.find_reel_auto(
+            img, int(r["auto_threshold"]), float(r["auto_min_col_frac"]), float(r["auto_min_bar_frac"]),
+            float(r["auto_max_bar_frac"]), int(r["fish_min_pixels"]), r.get("track_bgr"))
+
     def reel_visible(self) -> bool:
         r = self.f["reel"]
-        if not (r.get("region") and r.get("bar_color")):
+        if not r.get("region"):
             return False
-        img = self.ctx.cap.grab(r["region"])
-        return vision.find_bar_span(img, r["bar_color"], r["min_bar_col_frac"]) is not None
+        marker = r.get("marker_template")
+        if marker and self.ctx.cfg.resolve(marker).exists():
+            img = self.ctx.cap.grab(r.get("marker_region") or r["region"])
+            return vision.match_template(img, load_template(self.ctx, marker),
+                                         float(r["marker_threshold"])) is not None
+        return self.detect_reel(self.ctx.cap.grab(r["region"]))[2]
 
     def _find_shake(self) -> Optional[tuple[int, int]]:
         s = self.f["shake"]
@@ -145,24 +161,51 @@ class Fisher:
         ox, oy = (region[0], region[1]) if region else (0, 0)
         return ox + hit[0], oy + hit[1]
 
+    def shake_mode(self) -> str:
+        s = self.f["shake"]
+        mode = s.get("mode", "auto")
+        if mode != "auto":
+            return mode
+        tpl = s.get("template")
+        if (tpl and self.ctx.cfg.resolve(tpl).exists()) or s.get("color"):
+            return "click"
+        return "navigation"
+
     def shake_phase(self) -> bool:
-        """Жмём shake, пока не появится мини-игра. True — мини-игра началась."""
+        """Жмём shake, пока не появится мини-игра. True — мини-игра началась.
+
+        Режимы: click — найти кнопку на экране и кликнуть; key — жать клавишу;
+        navigation — включить навигацию по интерфейсу Roblox («\») и жать Enter (не нужна калибровка).
+        """
         ctx, s = self.ctx, self.f["shake"]
         ctx.status("Ожидание поклёвки / Shake")
+        mode = self.shake_mode() if self.f.get("auto_shake") else "off"
+        ctx.log.debug("shake: режим %s", mode)
+        nav_on = False
         end = ctx.clock() + float(s["timeout"])
-        while ctx.clock() < end:
-            ctx.check()
-            if self.reel_visible():
-                return True
-            if self.f.get("auto_shake"):
-                if s.get("mode") == "key":
+        try:
+            while ctx.clock() < end:
+                ctx.check()
+                if self.reel_visible():
+                    ctx.log.debug("мини-игра появилась")
+                    return True
+                if mode == "key":
                     ctx.inp.press(s.get("key", "enter"))
-                else:
+                elif mode == "navigation":
+                    if not nav_on:
+                        ctx.inp.press(s.get("nav_key", "backslash"))
+                        nav_on = True
+                        ctx.sleep(0.1)
+                    ctx.inp.press(s.get("key", "enter"))
+                elif mode == "click":
                     hit = self._find_shake()
                     if hit:
                         ctx.inp.click(hit)
-            ctx.sleep(float(s["interval"]))
-        return False
+                ctx.sleep(float(s["interval"]))
+            return False
+        finally:
+            if nav_on:
+                ctx.inp.press(s.get("nav_key", "backslash"))  # выключить навигацию
 
     def _set_hold(self, hold: bool) -> None:
         if hold == self._holding:
@@ -192,15 +235,14 @@ class Fisher:
                 ctx.check()
                 t = ctx.clock()
                 img = ctx.cap.grab(region)
-                bar = vision.find_bar_span(img, r["bar_color"], r["min_bar_col_frac"])
+                bar, fish, _ = self.detect_reel(img)
                 if bar is None:
                     self._set_hold(False)
                     if t - last_seen > float(r["end_grace"]):
+                        ctx.log.debug("мини-игра закончилась за %.1f c", t - start)
                         return True
                 else:
                     last_seen = t
-                    fish = vision.find_fish_x(img, r["fish_color"], int(r["fish_min_pixels"])) \
-                        if r.get("fish_color") else None
                     if self.f.get("auto_reel"):
                         self._set_hold(ctl.update(t, fish, bar, width))
                 spent = ctx.clock() - t

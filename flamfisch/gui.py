@@ -41,6 +41,7 @@ class App:
             hk["start_stop"]: lambda: self.root.after(0, self.toggle),
             hk["pause"]: lambda: self.root.after(0, self.engine.toggle_pause),
             hk["quit"]: lambda: self.root.after(0, self.quit),
+            hk.get("snapshot", "F9"): self.engine.snapshot,
         })
         self.hotkeys.start()
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
@@ -93,6 +94,13 @@ class App:
         ttk.Label(f, text=title, style="Panel.TLabel", font=("Sans", 11, "bold")).pack(anchor="w", pady=(0, 6))
         return f
 
+    def _combo(self, parent, label, key, values):
+        r = ttk.Frame(parent, style="Panel.TFrame")
+        ttk.Label(r, text=label, style="Panel.TLabel").pack(side="left")
+        ttk.Combobox(r, textvariable=self._str(key), values=values, width=11,
+                     state="readonly").pack(side="right")
+        r.pack(fill="x", pady=(6, 0))
+
     def _row(self, parent, label, var, width=8):
         r = ttk.Frame(parent, style="Panel.TFrame")
         ttk.Label(r, text=label, style="Panel.TLabel").pack(side="left")
@@ -106,6 +114,7 @@ class App:
         top.pack(fill="x")
         self.status_lbl = ttk.Label(top, text="Остановлен", style="Big.TLabel")
         self.status_lbl.pack(side="left")
+        ttk.Button(top, text="Снимок (F9)", command=self.engine.snapshot).pack(side="right", padx=4)
         ttk.Button(top, text="Пауза", command=self.engine.toggle_pause).pack(side="right", padx=4)
         self.start_btn = ttk.Button(top, text="Старт", style="Accent.TButton", command=self.toggle)
         self.start_btn.pack(side="right")
@@ -121,6 +130,8 @@ class App:
                            ("fishing.auto_shake", "Auto Shake"), ("fishing.auto_reel", "Auto Reel"),
                            ("aquarium.enabled", "Auto Aquarium"), ("totems.enabled", "Auto Totems")]:
             ttk.Checkbutton(qi, text=label, variable=self._bool(key)).pack(anchor="w")
+        self._combo(qi, "Распознавание удочки", "fishing.reel.detect", ["auto", "color"])
+        self._combo(qi, "Режим Shake", "fishing.shake.mode", ["auto", "navigation", "click", "key"])
         qi.pack(side="left", fill="both", expand=True, padx=(0, 6))
         st = self._panel(dash, "Статистика")
         self.stats_lbl = ttk.Label(st, text="", style="Panel.TLabel", justify="left")
@@ -164,7 +175,8 @@ class App:
         self._row(sp, "Discord webhook", self._str("notify.discord_webhook"), width=40)
         hk = self.cfg.get("hotkeys")
         ttk.Label(sp, text=f"Горячие клавиши: {hk['start_stop']} старт/стоп, {hk['pause']} пауза, "
-                           f"{hk['quit']} выход", style="Panel.TLabel", foreground=MUTED).pack(anchor="w", pady=6)
+                           f"{hk['quit']} выход, {hk.get('snapshot', 'F9')} снимок для отладки",
+                  style="Panel.TLabel", foreground=MUTED).pack(anchor="w", pady=6)
         ttk.Button(sp, text="Сохранить конфиг", command=self.save).pack(anchor="w")
         sp.pack(fill="both", expand=True)
 

@@ -28,7 +28,9 @@ class ReelSim(Capture):
     name = "sim"
 
     def __init__(self, clock: Clock, inp: FakeInput, duration=20.0, seed=1, bar_w=80,
-                 accel=1400.0, fish_speed=160.0, start_at=0.0):
+                 accel=1400.0, fish_speed=160.0, start_at=0.0,
+                 bar_bgr=(235, 235, 235), fish_bgr=(30, 30, 210), bg_bgr=(40, 30, 20)):
+        self.bar_bgr, self.fish_bgr, self.bg_bgr = bar_bgr, fish_bgr, bg_bgr
         self.clock, self.inp = clock, inp
         self.duration, self.start_at = duration, start_at
         self.rng = random.Random(seed)
@@ -65,12 +67,12 @@ class ReelSim(Capture):
         now = self.clock()
         self._step(now - self.last)
         self.last = now
-        img = np.full((self.H, self.W, 3), (40, 30, 20), np.uint8)
+        img = np.full((self.H, self.W, 3), self.bg_bgr, np.uint8)
         if self.active():
             x0 = int(self.x)
-            img[:, x0:x0 + self.bar_w] = (235, 235, 235)
+            img[:, x0:x0 + self.bar_w] = self.bar_bgr
             fx = int(self.fish)
-            img[10:20, max(0, fx - 4):fx + 4] = (30, 30, 210)
+            img[10:20, max(0, fx - 4):fx + 4] = self.fish_bgr
             self.frames += 1
             if self.x <= self.fish <= self.x + self.bar_w:
                 self.inside += 1

@@ -120,3 +120,81 @@ def find_color_blob(img: np.ndarray, color: dict, min_pixels: int = 150) -> Opti
 def mean_brightness(img: np.ndarray) -> float:
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     return float(hsv[..., 2].mean())
+
+
+def _largest_blob_x(mask: np.ndarray, min_pixels: int) -> Optional[float]:
+    n, _, stats, centroids = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    if n <= 1:
+        return None
+    best = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    if stats[best, cv2.CC_STAT_AREA] < min_pixels:
+        return None
+    return float(centroids[best][0])
+
+
+def find_reel_auto(region_img: np.ndarray, threshold: int = 40, min_col_frac: float = 0.6,
+                   min_bar_frac: float = 0.08, max_bar_frac: float = 0.85, fish_min_pixels: int = 8,
+                   track_bgr: Optional[Sequence[int]] = None
+                   ) -> tuple[Optional[tuple[int, int]], Optional[float], bool]:
+    """Распознавание мини-игры БЕЗ знания цвета ползунка (удочки с уникальными цветами).
+
+    Ползунок — самая широкая полоса колонок, отличающихся от фона дорожки по всей высоте.
+    Рыба — отдельное пятно вне ползунка, а если она внутри — пятно, отличающееся от цвета ползунка.
+    Возвращает (bar_span | None, fish_x | None, looks_like_reel).
+    """
+    h, w = region_img.shape[:2]
+    f = region_img.astype(np.int16)
+    bg = np.median(f, axis=1, keepdims=True)  # фон по строкам: работает, пока ползунок < 50% ширины
+    if track_bgr is not None:
+        track = np.array(track_bgr, dtype=np.int16).reshape(1, 1, 3)
+        # медиана «съехала» на цвет ползунка (он шире половины) — берём откалиброванный цвет дорожки
+        if np.abs(bg - track).max(axis=2).mean() > threshold:
+            bg = np.broadcast_to(track, bg.shape)
+    fg = np.abs(f - bg).max(axis=2) > threshold
+    col_frac = fg.mean(axis=0)
+
+    bar = None
+    cands = [r for r in runs(col_frac >= min_col_frac)
+             if min_bar_frac * w <= r[1] - r[0] <= max_bar_frac * w]
+    if cands:
+        bar = max(cands, key=lambda r: r[1] - r[0])
+
+    # похоже ли на мини-игру: есть чистый фон и ползунок
+    clean_bg = float((col_frac < 0.1).mean())
+    looks_like_reel = bar is not None and clean_bg >= 0.1
+
+    fish = None
+    outside = fg.copy()
+    if bar is not None:
+        outside[:, max(0, bar[0] - 1):min(w, bar[1] + 1)] = False
+    fish = _largest_blob_x(outside, fish_min_pixels)
+    if fish is None and bar is not None:
+        sub = f[:, bar[0]:bar[1]]
+        bar_color = np.median(sub, axis=1, keepdims=True)
+        inside = np.abs(sub - bar_color).max(axis=2) > threshold
+        x = _largest_blob_x(inside, fish_min_pixels)
+        if x is not None:
+            fish = bar[0] + x
+    return bar, fish, looks_like_reel
+
+
+def find_bar_span_multi(region_img: np.ndarray, colors, min_col_frac: float = 0.35):
+    """Как find_bar_span, но для списка цветов (несколько удочек): берём самый широкий результат."""
+    if isinstance(colors, dict):
+        colors = [colors]
+    best = None
+    for c in colors or []:
+        span = find_bar_span(region_img, c, min_col_frac)
+        if span and (best is None or span[1] - span[0] > best[1] - best[0]):
+            best = span
+    return best
+
+
+def find_fish_x_multi(region_img: np.ndarray, colors, min_pixels: int = 12):
+    if isinstance(colors, dict):
+        colors = [colors]
+    for c in colors or []:
+        x = find_fish_x(region_img, c, min_pixels)
+        if x is not None:
+            return x
+    return None

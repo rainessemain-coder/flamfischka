@@ -95,6 +95,23 @@ def get_frame(cap: Capture, what: str, image: Optional[str]) -> np.ndarray:
 SECTIONS = ("cast", "shake", "reel", "sky", "points")
 
 
+def _show_reel_detection(cfg: Config, img: np.ndarray) -> None:
+    """Сразу показать, что распознаётся в мини-игре, чтобы не гадать."""
+    from .diagnostics import analyze
+    vis, lines = analyze(cfg, img)
+    for ln in lines:
+        if ln.startswith("мини-игра"):
+            print("  " + ln)
+    x, y, w, h = cfg.get("fishing.reel.region")
+    pad = 40
+    crop = vis[max(0, y - pad):y + h + pad, max(0, x - pad):x + w + pad]
+    crop = cv2.resize(crop, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
+    cv2.namedWindow(WIN, cv2.WINDOW_NORMAL)
+    cv2.setWindowTitle(WIN, "Жёлтая рамка = ползунок, красная линия = рыба. Любая клавиша - дальше")
+    cv2.imshow(WIN, crop)
+    cv2.waitKey(0)
+
+
 def run(cfg: Config, sections: tuple[str, ...] = SECTIONS, image: Optional[str] = None) -> None:
     cap = make_capture(cfg.get("backend.capture")) if not image else None
 
@@ -122,11 +139,40 @@ def run(cfg: Config, sections: tuple[str, ...] = SECTIONS, image: Optional[str] 
 
     if "reel" in sections:
         img = get_frame(cap, "мини-игра вытягивания (полоса с рыбой)", image)
-        r = pick_region(img, "полоса мини-игры вытягивания (вся ширина)")
+        r = pick_region(img, "полоса мини-игры: ТОЛЬКО дорожка, по всей ширине, без рамки и текста")
         if r:
             cfg.set("fishing.reel.region", r)
-            cfg.set("fishing.reel.bar_color", pick_color(img, "ВАША полоска (ползунок)"))
-            cfg.set("fishing.reel.fish_color", pick_color(img, "иконка РЫБЫ", tol=(10, 50, 50)))
+            cfg.set("fishing.reel.detect", "auto")
+            p = pick_point(img, "ПУСТОЕ место дорожки (не ползунок и не рыба)")
+            if p:
+                b, g, rr = (int(v) for v in img[p[1], p[0]])
+                cfg.set("fishing.reel.track_bgr", [b, g, rr])
+            m = pick_region(img, "НЕПОДВИЖНАЯ часть интерфейса мини-игры (рамка/надпись) — c, если нет")
+            if m:
+                pad = 20
+                cfg.set("fishing.reel.marker_region", [max(0, m[0] - pad), max(0, m[1] - pad),
+                                                       m[2] + 2 * pad, m[3] + 2 * pad])
+                cfg.set("fishing.reel.marker_template", "templates/reel_marker.png")
+                save_template(cfg, img, m, "templates/reel_marker.png")
+            _show_reel_detection(cfg, img)
+
+    if "rodcolor" in sections:
+        # режим по цветам: добавить цвет ещё одной удочки к списку
+        img = get_frame(cap, "мини-игра с НОВОЙ удочкой", image)
+        bar = pick_color(img, "ползунок этой удочки")
+        if bar:
+            colors = cfg.get("fishing.reel.bar_color") or []
+            colors = [colors] if isinstance(colors, dict) else list(colors)
+            colors.append(bar)
+            cfg.set("fishing.reel.bar_color", colors)
+            fish = pick_color(img, "иконка рыбы", tol=(10, 50, 50))
+            if fish:
+                fc = cfg.get("fishing.reel.fish_color") or []
+                fc = [fc] if isinstance(fc, dict) else list(fc)
+                fc.append(fish)
+                cfg.set("fishing.reel.fish_color", fc)
+            cfg.set("fishing.reel.detect", "color")
+            print(f"  цветов удочек в списке: {len(colors)} (режим detect: color)")
 
     if "sky" in sections:
         img = get_frame(cap, "небо (для определения дня/ночи)", image)
