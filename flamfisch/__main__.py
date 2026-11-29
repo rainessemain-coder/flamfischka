@@ -71,7 +71,24 @@ def cmd_selftest() -> None:
     print("SELFTEST OK")
 
 
+def _fix_console_encoding() -> None:
+    """Консоль Windows по умолчанию не UTF-8 — русский текст ронял программу (UnicodeEncodeError)."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+            ctypes.windll.kernel32.SetConsoleCP(65001)
+        except Exception:
+            pass
+    for stream in (sys.stdout, sys.stderr, sys.stdin):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
 def main(argv=None) -> None:
+    _fix_console_encoding()
     ap = argparse.ArgumentParser(prog="flamfisch", description="Авторыбалка Fisch для Sober (Linux)")
     ap.add_argument("-c", "--config", default="config.yaml")
     ap.add_argument("-v", "--verbose", action="store_true")
