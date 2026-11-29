@@ -1,0 +1,35 @@
+name: exopanda-1080
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check script (on/off)
+        shell: powershell
+        run: |
+          ./exopanda-1080.ps1 -ListOnly
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./exopanda-1080.ps1 -On -NoPause
+          $code = $LASTEXITCODE
+          if ($code -eq 2) { Write-Host "runner has no 1920x1080 mode - error path checked"; exit 0 }
+          if ($code -ne 0) { exit 1 }
+          ./exopanda-1080.ps1 -ListOnly
+          ./exopanda-1080.ps1 -Off -NoPause
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (Test-Path exopanda-1080.state.json) { Write-Host "state file not removed"; exit 1 }
+          ./exopanda-1080.ps1 -ListOnly
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exopanda-1080
+          path: |
+            exopanda-1080.ps1
+            ExoPanda-ON.bat
+            ExoPanda-OFF.bat
+            ExoPanda-toggle.bat
+            README.md
