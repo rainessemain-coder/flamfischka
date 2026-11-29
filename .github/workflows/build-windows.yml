@@ -23,13 +23,21 @@ jobs:
         run: |
           dist/flamfisch/flamfisch.exe selftest
           dist/flamfisch/flamfisch.exe check
+      - name: Check ExoPanda-1080 script (read-only)
+        shell: powershell
+        run: ./tools/exopanda-1080.ps1 -ListOnly
       - name: Package
         shell: pwsh
         run: |
           Copy-Item config.example.yaml, README.md dist/flamfisch/
           Copy-Item -Recurse templates dist/flamfisch/templates
           Copy-Item windows/*.bat dist/flamfisch/
+          Copy-Item tools/* dist/flamfisch/
       - uses: actions/upload-artifact@v4
         with:
           name: flamfisch-windows
           path: dist/flamfisch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exopanda-1080
+          path: tools
