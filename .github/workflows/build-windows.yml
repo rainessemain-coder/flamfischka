@@ -23,9 +23,20 @@ jobs:
         run: |
           dist/flamfisch/flamfisch.exe selftest
           dist/flamfisch/flamfisch.exe check
-      - name: Check ExoPanda-1080 script (read-only)
+      - name: Check ExoPanda-1080 script (on/off)
         shell: powershell
-        run: ./tools/exopanda-1080.ps1 -ListOnly
+        run: |
+          ./tools/exopanda-1080.ps1 -ListOnly
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./tools/exopanda-1080.ps1 -On -NoPause
+          $code = $LASTEXITCODE
+          if ($code -eq 2) { Write-Host "у раннера нет режима 1920x1080 — путь ошибки проверен"; exit 0 }
+          if ($code -ne 0) { exit 1 }
+          ./tools/exopanda-1080.ps1 -ListOnly
+          ./tools/exopanda-1080.ps1 -Off -NoPause
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (Test-Path tools/exopanda-1080.state.json) { Write-Host "state не удалён"; exit 1 }
+          ./tools/exopanda-1080.ps1 -ListOnly
       - name: Package
         shell: pwsh
         run: |

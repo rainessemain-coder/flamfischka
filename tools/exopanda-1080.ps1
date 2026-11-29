@@ -1,6 +1,11 @@
-﻿# ExoPanda-1080: временно включить 1920x1080 на основном мониторе и вернуть разрешение после игры.
-# Запуск: ExoPanda-1080.bat (двойной клик). Параметр -ListOnly: только показать режимы, ничего не менять.
-param([switch]$ListOnly)
+﻿# ExoPanda-1080: включить / выключить режим 1920x1080 на основном мониторе для ExoPanda.
+#   -On      запомнить текущее разрешение и включить 1920x1080
+#   -Off     вернуть запомненное разрешение
+#   (без параметров) переключить: если режим включён — выключить, иначе включить
+#   -ListOnly  только показать режимы (ничего не меняет)
+#   -NoPause   не ждать Enter (для автоматической проверки)
+# Изменение временное (без записи в реестр): после перезагрузки вернётся обычное разрешение.
+param([switch]$On, [switch]$Off, [switch]$ListOnly, [switch]$NoPause)
 
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 
@@ -33,70 +38,124 @@ public class Disp {
 
 [void][Disp]::SetProcessDPIAware()
 $ENUM_CURRENT = -1
-$DM_PELSWIDTH = 0x80000; $DM_PELSHEIGHT = 0x100000; $DM_DISPLAYFREQUENCY = 0x400000
+$FIELDS = 0x80000 -bor 0x100000 -bor 0x400000   # ширина | высота | частота
 $CDS_TEST = 2
 $results = @{ 0 = "OK"; 1 = "нужна перезагрузка"; -1 = "ошибка драйвера"; -2 = "режим не поддерживается"; -3 = "не удалось сохранить" }
+$stateFile = Join-Path $PSScriptRoot "exopanda-1080.state.json"
 
-$orig = [Disp]::Make()
-if (-not [Disp]::EnumDisplaySettings($null, $ENUM_CURRENT, [ref]$orig)) { Write-Host "Не удалось прочитать текущий режим экрана"; exit 1 }
-Write-Host ("Сейчас: {0}x{1} @ {2} Гц" -f $orig.dmPelsWidth, $orig.dmPelsHeight, $orig.dmDisplayFrequency)
-
-# все режимы 1920x1080
-$modes = @(); $i = 0; $m = [Disp]::Make()
-while ([Disp]::EnumDisplaySettings($null, $i, [ref]$m)) {
-    if ($m.dmPelsWidth -eq 1920 -and $m.dmPelsHeight -eq 1080 -and $m.dmBitsPerPel -ge 24) { $modes += $m }
-    $i++; $m = [Disp]::Make()
+function Pause-End([int]$code) {
+    if (-not $NoPause) { Read-Host "Enter - закрыть" | Out-Null }
+    exit $code
 }
-$best = $modes | Sort-Object dmDisplayFrequency -Descending | Select-Object -First 1
 
-$dpi = [Disp]::GetDpiForSystem()
-$scale = [math]::Round($dpi / 96 * 100)
-Write-Host ("Масштаб Windows: {0}%" -f $scale)
+function Get-Current {
+    $d = [Disp]::Make()
+    if (-not [Disp]::EnumDisplaySettings($null, $ENUM_CURRENT, [ref]$d)) { throw "не удалось прочитать режим экрана" }
+    return $d
+}
+
+function Get-Modes {
+    $list = @(); $i = 0; $m = [Disp]::Make()
+    while ([Disp]::EnumDisplaySettings($null, $i, [ref]$m)) {
+        if ($m.dmBitsPerPel -ge 24) { $list += $m }
+        $i++; $m = [Disp]::Make()
+    }
+    return $list
+}
+
+function Find-Mode([int]$w, [int]$h, [int]$hz) {
+    $c = Get-Modes | Where-Object { $_.dmPelsWidth -eq $w -and $_.dmPelsHeight -eq $h }
+    $exact = $c | Where-Object { $_.dmDisplayFrequency -eq $hz } | Select-Object -First 1
+    if ($exact) { return $exact }
+    return $c | Sort-Object dmDisplayFrequency -Descending | Select-Object -First 1
+}
+
+function Set-Mode($mode) {
+    $mode.dmFields = $FIELDS
+    $t = [Disp]::ChangeDisplaySettings([ref]$mode, $CDS_TEST)
+    if ($t -ne 0) { return $t }
+    return [Disp]::ChangeDisplaySettings([ref]$mode, 0)
+}
+
+function Show-Scale {
+    $scale = [math]::Round([Disp]::GetDpiForSystem() / 96 * 100)
+    if ($scale -ne 100) {
+        Write-Host ("Масштаб Windows {0}% - ExoPanda НЕ запустится. Поставьте 100% в открывшемся окне." -f $scale) -ForegroundColor Yellow
+        Write-Host "(Масштаб и разметка -> 100%. Если Windows попросит выйти из системы - выйдите.)"
+        if (-not $NoPause) { Start-Process "ms-settings:display" }
+        return $false
+    }
+    Write-Host "Масштаб Windows: 100%" -ForegroundColor Green
+    return $true
+}
+
+$cur = Get-Current
+$is1080 = ($cur.dmPelsWidth -eq 1920 -and $cur.dmPelsHeight -eq 1080)
+Write-Host ("Сейчас: {0}x{1} @ {2} Гц" -f $cur.dmPelsWidth, $cur.dmPelsHeight, $cur.dmDisplayFrequency)
 
 if ($ListOnly) {
-    Write-Host ("Режимов 1920x1080: {0}{1}" -f $modes.Count, $(if ($best) { ", лучший " + $best.dmDisplayFrequency + " Гц" } else { "" }))
+    $m1080 = @(Get-Modes | Where-Object { $_.dmPelsWidth -eq 1920 -and $_.dmPelsHeight -eq 1080 })
+    Write-Host ("Режимов 1920x1080: {0}; режим ExoPanda сейчас: {1}" -f $m1080.Count, $(if (Test-Path $stateFile) { "ВКЛ" } else { "выкл" }))
+    [void](Show-Scale)
     exit 0
 }
 
-if (-not $best) {
-    Write-Host ""
-    Write-Host "Монитор не предлагает 1920x1080." -ForegroundColor Red
-    Write-Host "Если разрешение монитора МЕНЬШЕ 1080p (например 1366x768, 1600x900):"
-    Write-Host "  NVIDIA: Панель управления -> Управление параметрами 3D -> DSR - Факторы -> включить 1080p-фактор"
-    Write-Host "  AMD:    Adrenalin -> Настройки -> Дисплей -> Virtual Super Resolution = Вкл"
-    Write-Host "  После этого 1920x1080 появится в списке, и скрипт сможет его включить."
-    Write-Host "Если разрешение БОЛЬШЕ: создайте пользовательское разрешение 1920x1080 в панели NVIDIA/AMD/Intel."
-    Read-Host "Enter - выход"
-    exit 1
+if (-not $On -and -not $Off) {
+    # переключатель
+    if ((Test-Path $stateFile) -and $is1080) { $Off = $true } else { $On = $true }
 }
 
-$already = ($orig.dmPelsWidth -eq 1920 -and $orig.dmPelsHeight -eq 1080)
-if (-not $already) {
-    $best.dmFields = $DM_PELSWIDTH -bor $DM_PELSHEIGHT -bor $DM_DISPLAYFREQUENCY
-    $test = [Disp]::ChangeDisplaySettings([ref]$best, $CDS_TEST)
-    if ($test -ne 0) { Write-Host ("Режим не прошёл проверку: {0}" -f $results[$test]); Read-Host "Enter - выход"; exit 1 }
-    # flags = 0: временно, без записи в реестр — после перезагрузки вернётся прежнее разрешение
-    $r = [Disp]::ChangeDisplaySettings([ref]$best, 0)
-    Write-Host ("Включено 1920x1080 @ {0} Гц: {1}" -f $best.dmDisplayFrequency, $results[$r]) -ForegroundColor Green
-} else {
-    Write-Host "Уже 1920x1080." -ForegroundColor Green
+if ($On) {
+    Write-Host "=== Режим ExoPanda: ВКЛЮЧЕНИЕ ===" -ForegroundColor Cyan
+    if ($is1080) {
+        Write-Host "Уже 1920x1080." -ForegroundColor Green
+    } else {
+        $target = Find-Mode 1920 1080 $cur.dmDisplayFrequency
+        if (-not $target) {
+            Write-Host "Монитор не предлагает 1920x1080." -ForegroundColor Red
+            Write-Host "Монитор МЕНЬШЕ 1080p: включите NVIDIA DSR (Панель NVIDIA -> Параметры 3D -> DSR - Факторы)"
+            Write-Host "  или AMD Virtual Super Resolution (Adrenalin -> Дисплей). Потом запустите снова."
+            Write-Host "Монитор БОЛЬШЕ: создайте пользовательское разрешение 1920x1080 в панели NVIDIA/AMD/Intel."
+            Pause-End 2
+        }
+        @{ width = $cur.dmPelsWidth; height = $cur.dmPelsHeight; hz = $cur.dmDisplayFrequency } |
+            ConvertTo-Json | Set-Content -Path $stateFile -Encoding UTF8
+        $r = Set-Mode $target
+        if ($r -ne 0) {
+            Remove-Item $stateFile -ErrorAction SilentlyContinue
+            Write-Host ("Не удалось включить 1920x1080: {0}" -f $results[$r]) -ForegroundColor Red
+            Pause-End 1
+        }
+        Write-Host ("Включено 1920x1080 @ {0} Гц" -f $target.dmDisplayFrequency) -ForegroundColor Green
+    }
+    $ok = Show-Scale
+    Write-Host "Запускайте Roblox (на основном мониторе) и ExoPanda. Выключить режим: ExoPanda-OFF.bat" -ForegroundColor Cyan
+    if ($ok -and -not $NoPause) { Start-Sleep -Seconds 3; exit 0 }
+    Pause-End 0
 }
 
-try {
-    if ($scale -ne 100) {
-        Write-Host ""
-        Write-Host ("Масштаб {0}% - ExoPanda НЕ запустится. Поставьте 100% в открывшемся окне" -f $scale) -ForegroundColor Yellow
-        Write-Host "(Масштаб и разметка -> 100%). Если Windows попросит выйти из системы - выйдите и запустите скрипт снова."
-        Start-Process "ms-settings:display"
+if ($Off) {
+    Write-Host "=== Режим ExoPanda: ВЫКЛЮЧЕНИЕ ===" -ForegroundColor Cyan
+    $saved = $null
+    if (Test-Path $stateFile) {
+        try { $saved = Get-Content $stateFile -Raw | ConvertFrom-Json } catch {}
     }
-    Write-Host ""
-    Write-Host "Теперь запустите Roblox и ExoPanda. Roblox должен быть на ОСНОВНОМ мониторе." -ForegroundColor Cyan
-    Read-Host "Закончили играть? Нажмите Enter, чтобы вернуть прежнее разрешение"
-}
-finally {
-    if (-not $already) {
-        $orig.dmFields = $DM_PELSWIDTH -bor $DM_PELSHEIGHT -bor $DM_DISPLAYFREQUENCY
-        $r = [Disp]::ChangeDisplaySettings([ref]$orig, 0)
-        Write-Host ("Разрешение возвращено ({0}x{1}): {2}" -f $orig.dmPelsWidth, $orig.dmPelsHeight, $results[$r])
+    if ($saved) {
+        $target = Find-Mode ([int]$saved.width) ([int]$saved.height) ([int]$saved.hz)
+    } else {
+        # не знаем, что было — берём максимальное (родное) разрешение монитора
+        Write-Host "Прежнее разрешение не сохранено — возвращаю родное (максимальное)."
+        $target = Get-Modes | Sort-Object { $_.dmPelsWidth * $_.dmPelsHeight }, dmDisplayFrequency -Descending |
+            Select-Object -First 1
     }
+    if ($target -and -not ($target.dmPelsWidth -eq $cur.dmPelsWidth -and $target.dmPelsHeight -eq $cur.dmPelsHeight -and
+                           $target.dmDisplayFrequency -eq $cur.dmDisplayFrequency)) {
+        $r = Set-Mode $target
+        if ($r -ne 0) { Write-Host ("Не удалось вернуть разрешение: {0}. Поможет перезагрузка." -f $results[$r]) -ForegroundColor Red; Pause-End 1 }
+    }
+    Remove-Item $stateFile -ErrorAction SilentlyContinue
+    if ($target) { Write-Host ("Возвращено {0}x{1} @ {2} Гц" -f $target.dmPelsWidth, $target.dmPelsHeight, $target.dmDisplayFrequency) -ForegroundColor Green }
+    Write-Host "Если меняли масштаб Windows — верните его в Параметры -> Дисплей."
+    if (-not $NoPause) { Start-Sleep -Seconds 3 }
+    exit 0
 }
