@@ -27,7 +27,7 @@ public class Disp {
     public static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern int GetDpiForSystem();
-    public static DEVMODE New() { DEVMODE d = new DEVMODE(); d.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)); return d; }
+    public static DEVMODE Make() { DEVMODE d = new DEVMODE(); d.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)); return d; }
 }
 "@
 
@@ -37,15 +37,15 @@ $DM_PELSWIDTH = 0x80000; $DM_PELSHEIGHT = 0x100000; $DM_DISPLAYFREQUENCY = 0x400
 $CDS_TEST = 2
 $results = @{ 0 = "OK"; 1 = "нужна перезагрузка"; -1 = "ошибка драйвера"; -2 = "режим не поддерживается"; -3 = "не удалось сохранить" }
 
-$orig = [Disp]::New()
+$orig = [Disp]::Make()
 if (-not [Disp]::EnumDisplaySettings($null, $ENUM_CURRENT, [ref]$orig)) { Write-Host "Не удалось прочитать текущий режим экрана"; exit 1 }
 Write-Host ("Сейчас: {0}x{1} @ {2} Гц" -f $orig.dmPelsWidth, $orig.dmPelsHeight, $orig.dmDisplayFrequency)
 
 # все режимы 1920x1080
-$modes = @(); $i = 0; $m = [Disp]::New()
+$modes = @(); $i = 0; $m = [Disp]::Make()
 while ([Disp]::EnumDisplaySettings($null, $i, [ref]$m)) {
     if ($m.dmPelsWidth -eq 1920 -and $m.dmPelsHeight -eq 1080 -and $m.dmBitsPerPel -ge 24) { $modes += $m }
-    $i++; $m = [Disp]::New()
+    $i++; $m = [Disp]::Make()
 }
 $best = $modes | Sort-Object dmDisplayFrequency -Descending | Select-Object -First 1
 
