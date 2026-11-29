@@ -1,0 +1,103 @@
+# Пример конфига. Скопируйте в config.yaml:  cp config.example.yaml config.yaml
+# Зоны и цвета (null) заполняются автоматически командой:  python -m flamfisch calibrate
+# Координаты — пиксели экрана. Масштаб экрана должен быть 100% (как и у ExoPanda).
+
+backend:
+  capture: auto        # auto | mss (X11/XWayland) | grim (Hyprland/Sway)
+  input: auto          # auto | uinput (X11+Wayland) | xdotool (X11)
+  screen: [1920, 1080]
+  start_delay: 3
+
+hotkeys: {start_stop: F6, pause: F7, quit: F8}
+
+fishing:
+  auto_cast: true
+  perfect_cast: true
+  auto_shake: true
+  auto_reel: true
+  rod_slot_key: "1"
+  cast:
+    point: null          # calibrate cast
+    power_region: null
+    power_color: null
+    release_at: 0.95
+  shake:
+    mode: click          # click — искать кнопку Shake; key — жать клавишу (key: enter)
+    region: null         # calibrate shake
+    template: templates/shake.png
+    threshold: 0.72
+  reel:
+    region: null         # calibrate reel
+    bar_color: null
+    fish_color: null
+    hold: {type: mouse, button: left, point: null}
+    gain: 4.0
+    ff: 1.0
+
+# --- Auto Totems: днём Sundial -> ночь -> Aurora (удача на весь сервер) ---
+totems:
+  enabled: false
+  mode: daynight         # daynight (по яркости неба) | interval (просто по таймеру)
+  interval_min: 20
+  sky_region: null       # calibrate sky
+  night_below: 70
+  day_above: 100
+  sundial:
+    enabled: true
+    count: -1            # сколько штук в инвентаре (-1 = не считать)
+    routine:
+      - {key: "3"}               # слот хотбара с Sundial Totem
+      - {wait: 0.5}
+      - {click: use_point}       # нажать, чтобы использовать
+      - {wait: 3}
+  aurora:
+    enabled: true
+    count: -1
+    routine:
+      - {key: "4"}               # слот хотбара с Aurora Totem
+      - {wait: 0.5}
+      - {click: use_point}
+      - {wait: 3}
+
+# --- Auto Aquarium: 3 корма, каждый раз в час, + докупка ---
+aquarium:
+  enabled: false
+  interval_min: 60
+  routine:                       # покормить
+    - {click: aquarium_open}
+    - {wait: 1}
+    - {click: food_1}
+    - {click: food_2}
+    - {click: food_3}
+    - {click: aquarium_close}
+  rebuy_routine:                 # докупить корм
+    - {click: shop_open}
+    - {wait: 1}
+    - {click: buy_food_1}
+    - {click: buy_food_2}
+    - {click: buy_food_3}
+    - {click: shop_close}
+  auto_claim: false              # в гайде советуют собирать вручную во время бустов
+  claim_routine:
+    - {click: aquarium_open}
+    - {click: claim_button}
+    - {click: aquarium_close}
+
+# Именованные точки для рутин. Проще всего задать:  python -m flamfisch calibrate points
+points:
+  use_point: [960, 540]
+  aquarium_open: [0, 0]
+  food_1: [0, 0]
+  food_2: [0, 0]
+  food_3: [0, 0]
+  aquarium_close: [0, 0]
+  shop_open: [0, 0]
+  buy_food_1: [0, 0]
+  buy_food_2: [0, 0]
+  buy_food_3: [0, 0]
+  shop_close: [0, 0]
+  claim_button: [0, 0]
+
+notify:
+  discord_webhook: ""
+  summary_every_min: 30
