@@ -1,5 +1,0 @@
-numpy>=1.26
-opencv-python>=4.9
-mss>=9.0
-PyYAML>=6.0
-evdev>=1.7; sys_platform == "linux"

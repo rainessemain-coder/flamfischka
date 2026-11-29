@@ -1,9 +1,1 @@
-__pycache__/
-*.pyc
-.venv/
-venv/
-config.yaml
-state.json
-debug_frames/
-.pytest_cache/
 exopanda-1080.state.json
